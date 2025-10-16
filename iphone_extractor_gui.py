@@ -123,7 +123,7 @@ class SimplifiedExtractorApp:
             activeforeground='#1a1a2e',
             relief='flat',
             padx=60,
-            py=20,
+            pady=20,
             cursor='hand2',
             state='disabled',
             command=self.start_extraction
