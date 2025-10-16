@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 import threading
 import time
+import subprocess
 from datetime import datetime
 from pathlib import Path
 import sys
@@ -21,6 +22,15 @@ try:
 except ImportError:
     PYMOBILEDEVICE_AVAILABLE = False
     print("Warning: pymobiledevice3 not available. Running in demo mode.")
+
+# Try to import iOSbackup for simpler backup operations
+try:
+    import iOSbackup
+    IOSBACKUP_AVAILABLE = True
+except ImportError:
+    IOSBACKUP_AVAILABLE = False
+    if PYMOBILEDEVICE_AVAILABLE:
+        print("Note: iOSbackup not available. Install with: pip install iOSbackup")
 
 
 class SimplifiedExtractorApp:
@@ -405,20 +415,53 @@ class SimplifiedExtractorApp:
         self.update_progress("Establishing secure connection...")
         lockdown = create_using_usbmux(serial=device.serial)
         
-        # Create backup service
-        self.update_progress("Starting backup service...")
-        backup_service = Mobilebackup2Service(lockdown)
+        # Get device info
+        device_name = lockdown.display_name or "iPhone"
+        device_udid = lockdown.udid
         
         # Create output directory with timestamp
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        device_name = lockdown.display_name or "iPhone"
         output_path = self.output_dir / f"{device_name}_{timestamp}"
         output_path.mkdir(exist_ok=True)
         
-        self.update_progress(f"Extracting to {output_path.name}...")
+        self.update_progress(f"Creating backup for {device_name}...")
         
-        # Perform backup (simplified - you may want to add more options)
-        backup_service.backup(str(output_path))
+        if IOSBACKUP_AVAILABLE:
+            # Use iOSbackup library (simpler and more reliable)
+            self.update_progress("Starting backup (this may take several minutes)...")
+            
+            # Create backup using iOSbackup
+            backup = iOSbackup.iOSbackup(
+                udid=device_udid,
+                backup_directory=str(self.output_dir)
+            )
+            
+            # Perform the backup
+            backup.create_backup()
+            
+            self.update_progress("Backup created successfully!")
+            
+        else:
+            # Fallback to direct pymobiledevice3
+            self.update_progress("Starting backup service...")
+            
+            # Try using command-line approach
+            import subprocess
+            
+            cmd = [
+                'python3', '-m', 'pymobiledevice3',
+                'backup2', 'backup',
+                '--full',
+                str(output_path)
+            ]
+            
+            self.update_progress("Creating backup via CLI...")
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            
+            if result.returncode != 0:
+                raise Exception(f"Backup failed: {result.stderr}")
+            
+            self.update_progress("Backup created successfully!")
         
         self.update_progress("Extraction complete!")
         time.sleep(1)
